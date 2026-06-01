@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SynthTutor - Interactive IoT Piano & Ear Trainer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&family=Orbitron:wght@500;700;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app-container">
+    
+    <!-- HEADER -->
+    <header class="app-header">
+      <div class="logo-area">
+        <span class="logo-icon">🎹</span>
+        <h1>SynthTutor <span class="badge">IoT Edition</span></h1>
+      </div>
+      <div class="serial-status-widget" id="serialWidget">
+        <span class="status-indicator offline" id="statusDot"></span>
+        <span class="status-text" id="statusText">Arduino Offline</span>
+        <button id="btnConnect" class="btn btn-primary btn-glow">Connect Arduino</button>
+      </div>
+    </header>
+
+    <!-- MAIN BODY -->
+    <main class="app-grid">
+      
+      <!-- LEFT COLUMN: CONTROLS & SETUP -->
+      <section class="panel-left">
+        <!-- MODE SELECTOR -->
+        <div class="card glass-card">
+          <h2>🎯 Choose Training Mode</h2>
+          <div class="mode-tabs">
+            <button id="tabSong" class="tab-btn active">🎵 Song Learner</button>
+            <button id="tabEar" class="tab-btn">👂 Ear Training</button>
+          </div>
+        </div>
+
+        <!-- SONG LEARNER CONTROLS -->
+        <div id="songControlPanel" class="card glass-card">
+          <h2>🎶 Song Playlist</h2>
+          <div class="form-group">
+            <label for="songSelect">Select a melody to practice:</label>
+            <select id="songSelect" class="form-control">
+              <!-- JS will populate these -->
+            </select>
+          </div>
+          <div class="song-info">
+            <div class="info-row">
+              <span>Difficulty:</span>
+              <span id="songDifficulty" class="badge-diff easy">Easy</span>
+            </div>
+            <div class="info-row">
+              <span>BPM:</span>
+              <span id="songBpm">80</span>
+            </div>
+          </div>
+          <div class="game-actions">
+            <button id="btnStartSong" class="btn btn-success btn-full">Start Practice</button>
+            <button id="btnStopSong" class="btn btn-danger btn-full hide">Stop</button>
+          </div>
+        </div>
+
+        <!-- EAR TRAINING CONTROLS -->
+        <div id="earControlPanel" class="card glass-card hide">
+          <h2>👂 Ear Training Game</h2>
+          <p class="description">Listen to the synthesized pitch, and play the matching note on your Casio keyboard!</p>
+          <div class="game-actions">
+            <button id="btnStartEar" class="btn btn-success btn-full">Start Game</button>
+            <button id="btnPlayAgain" class="btn btn-primary btn-full hide">🔊 Replay Note</button>
+            <button id="btnStopEar" class="btn btn-danger btn-full hide">Stop</button>
+          </div>
+        </div>
+
+        <!-- MICROPHONE & CALIBRATION -->
+        <div class="card glass-card">
+          <h2>🎙️ Mic Input Settings</h2>
+          <div class="mic-controls">
+            <div class="form-group" style="margin-bottom: 15px;">
+              <label for="inputSourceSelect">Input Source:</label>
+              <select id="inputSourceSelect" class="form-control">
+                <option value="browser">💻 Computer Microphone</option>
+                <option value="hardware">🔌 ESP32 Hardware Mic (INMP441)</option>
+              </select>
+            </div>
+            <div class="form-group" id="micSelectGroup" style="margin-bottom: 15px;">
+              <label for="micSelect">Audio Input Device:</label>
+              <select id="micSelect" class="form-control">
+                <option value="default">Default Microphone</option>
+              </select>
+            </div>
+            <div class="info-row">
+              <span>Pitch Detection:</span>
+              <span id="pitchIndicator" class="glow-off">NO SIGNAL</span>
+            </div>
+            <div class="info-row">
+              <span>Frequency:</span>
+              <span id="freqIndicator">0.0 Hz</span>
+            </div>
+            <div class="sensitivity-slider" id="gainSliderGroup">
+              <label for="gainSlider">Microphone Sensitivity (Volume Gate):</label>
+              <input type="range" id="gainSlider" min="0" max="100" value="25" class="slider">
+              <div class="slider-labels">
+                <span>Quiet</span>
+                <span id="gainValue">25%</span>
+                <span>Loud</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT COLUMN: MAIN INTERACTIVE HUD -->
+      <section class="panel-right">
+        <!-- GRAPHICAL STAGE / SHEET MUSIC -->
+        <div class="card glass-card stage-card">
+          <div class="stage-header">
+            <div class="score-display">
+              <span class="label">SCORE</span>
+              <span class="value" id="scoreVal">0</span>
+            </div>
+            <div class="target-display">
+              <span class="label">PLAY NOW</span>
+              <span class="value pulse" id="targetNoteVal">---</span>
+            </div>
+            <div class="streak-display">
+              <span class="label">STREAK</span>
+              <span class="value" id="streakVal">0🔥</span>
+            </div>
+          </div>
+
+          <!-- WAVEFORM AND VISUAL SPECTRUM -->
+          <div class="visualizer-container">
+            <canvas id="visualizerCanvas"></canvas>
+            <div class="listening-overlay" id="listeningOverlay">
+              <div class="ripple"></div>
+              <span id="listeningText">Click Start to Begin</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="keyboard-container">
+          <div class="piano" id="pianoKeyboard">
+            <!-- 32 keys from F3 to C6 (Exact range of the Casio SA-5 mini keyboard) -->
+            <!-- Octave 3 -->
+            <div class="key white" data-note="F3"><span>F3</span></div>
+            <div class="key black" data-note="F#3"></div>
+            <div class="key white" data-note="G3"><span>G3</span></div>
+            <div class="key black" data-note="G#3"></div>
+            <div class="key white" data-note="A3"><span>A3</span></div>
+            <div class="key black" data-note="A#3"></div>
+            <div class="key white" data-note="B3"><span>B3</span></div>
+            
+            <!-- Octave 4 -->
+            <div class="key white" data-note="C4"><span>C4</span></div>
+            <div class="key black" data-note="C#4"></div>
+            <div class="key white" data-note="D4"><span>D4</span></div>
+            <div class="key black" data-note="D#4"></div>
+            <div class="key white" data-note="E4"><span>E4</span></div>
+            <div class="key white" data-note="F4"><span>F4</span></div>
+            <div class="key black" data-note="F#4"></div>
+            <div class="key white" data-note="G4"><span>G4</span></div>
+            <div class="key black" data-note="G#4"></div>
+            <div class="key white" data-note="A4"><span>A4</span></div>
+            <div class="key black" data-note="A#4"></div>
+            <div class="key white" data-note="B4"><span>B4</span></div>
+            
+            <!-- Octave 5 -->
+            <div class="key white" data-note="C5"><span>C5</span></div>
+            <div class="key black" data-note="C#5"></div>
+            <div class="key white" data-note="D5"><span>D5</span></div>
+            <div class="key black" data-note="D#5"></div>
+            <div class="key white" data-note="E5"><span>E5</span></div>
+            <div class="key white" data-note="F5"><span>F5</span></div>
+            <div class="key black" data-note="F#5"></div>
+            <div class="key white" data-note="G5"><span>G5</span></div>
+            <div class="key black" data-note="G#5"></div>
+            <div class="key white" data-note="A5"><span>A5</span></div>
+            <div class="key black" data-note="A#5"></div>
+            <div class="key white" data-note="B5"><span>B5</span></div>
+            
+            <!-- Octave 6 -->
+            <div class="key white" data-note="C6"><span>C6</span></div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- FOOTER -->
+    <footer class="app-footer">
+      <p>SynthTutor &copy; 2026 - Designed for Casio SA-5 + Arduino Uno companion interface</p>
+    </footer>
+
+  </div>
+  
+  <script src="app.js"></script>
+</body>
+</html>

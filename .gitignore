@@ -1,0 +1,15 @@
+# Ignore dependencies
+node_modules/
+web_app/node_modules/
+
+# Ignore production builds
+dist/
+web_app/dist/
+
+# Local env files
+.env
+.env.local
+
+# OS system files
+.DS_Store
+Thumbs.db
