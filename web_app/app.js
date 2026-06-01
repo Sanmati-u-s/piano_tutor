@@ -765,10 +765,17 @@ async function connectSerial() {
     elBtnConnect.textContent = "Disconnect";
     elBtnConnect.className = "btn btn-danger";
     
-    // Create text encoder writer for simple serial line writing
+    // --- WRITE STREAM: TextEncoderStream pipes into serialPort.writable ---
     const textEncoder = new TextEncoderStream();
     textEncoder.readable.pipeTo(serialPort.writable);
     serialWriter = textEncoder.writable.getWriter();
+    
+    // --- READ STREAM: TextDecoderStream pipes from serialPort.readable ---
+    // This avoids the stream lock conflict caused by manually calling getReader()
+    // while the writable side is already locked by a pipeTo() call.
+    const textDecoder = new TextDecoderStream();
+    serialPort.readable.pipeTo(textDecoder.writable).catch(() => {});
+    serialReader = textDecoder.readable.getReader();
     
     // Launch incoming message reader loop (Async, non-blocking)
     readSerialLoop();
@@ -786,6 +793,7 @@ async function connectSerial() {
     isSerialConnected = false;
   }
 }
+
 
 
 function handleSerialDisconnect() {
@@ -814,59 +822,45 @@ async function disconnectSerial() {
   handleSerialDisconnect();
 }
 
-// Background Serial Reading Loop to process incoming "HEARD:<note>" lines
+// Background Serial Reading Loop — uses the pre-piped TextDecoderStream reader
 async function readSerialLoop() {
-  const decoder = new TextDecoder();
   let buffer = "";
-  
-  while (serialPort && serialPort.readable && isSerialConnected) {
-    try {
-      const reader = serialPort.readable.getReader();
-      serialReader = reader;
-      
-      try {
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          
-          // Decode chunk and append to buffer
-          buffer += decoder.decode(value, { stream: true });
-          
-          let lines = buffer.split("\n");
-          buffer = lines.pop(); // Keep remaining incomplete line
-          
-          for (const line of lines) {
-            const trimmed = line.trim();
-            if (trimmed.startsWith("HEARD:")) {
-              const heardNote = trimmed.substring(6).trim();
-              console.log("ESP32 Hardware Heard Note:", heardNote);
-              
-              if (gameActive) {
-                // Update UI indicators
-                elPitchIndicator.textContent = heardNote;
-                elPitchIndicator.className = "glow-on";
-                elFreqIndicator.textContent = "Via Hardware Mic";
-                
-                // Trigger keyboard visualizers
-                highlightHeardKey(heardNote);
-                
-                // Pass note directly into the game engine matching logic
-                handlePlayedNote(heardNote);
-              }
-            }
+
+  try {
+    while (isSerialConnected && serialReader) {
+      const { value, done } = await serialReader.read();
+      if (done) break;
+      if (!value) continue;
+
+      buffer += value;
+
+      let lines = buffer.split("\n");
+      buffer = lines.pop(); // Keep the last incomplete line
+
+      for (const line of lines) {
+        const trimmed = line.trim();
+        console.log("[Serial IN]:", trimmed); // Debug: print ALL incoming serial lines
+
+        if (trimmed.startsWith("HEARD:")) {
+          const heardNote = trimmed.substring(6).trim();
+          console.log("✅ ESP32 Hardware Heard Note:", heardNote);
+
+          if (gameActive) {
+            elPitchIndicator.textContent = heardNote;
+            elPitchIndicator.className = "glow-on";
+            elFreqIndicator.textContent = "Via Hardware Mic";
+            highlightHeardKey(heardNote);
+            handlePlayedNote(heardNote);
           }
         }
-      } catch (readErr) {
-        console.warn("Serial read stream terminated:", readErr);
-      } finally {
-        reader.releaseLock();
       }
-    } catch (portErr) {
-      console.error("Failed to establish serial reader lock:", portErr);
-      break;
     }
+  } catch (err) {
+    console.warn("Serial read loop ended:", err);
   }
 }
+
+
 
 
 async function sendToArduino(message) {
@@ -892,6 +886,21 @@ function drawVisualizer() {
   if (!isAudioRunning) return;
   
   animationFrameId = requestAnimationFrame(drawVisualizer);
+  
+  // Safety check: If using ESP32 hardware, or analyser is not initialized, clear canvas with a sleek idle state and exit
+  if (inputSource === "hardware" || !analyser) {
+    ctx.fillStyle = "rgba(7, 11, 19, 0.25)";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    
+    // Draw a neat idle glowing horizontal pulse line in the center
+    ctx.beginPath();
+    ctx.strokeStyle = "rgba(168, 85, 247, 0.35)";
+    ctx.lineWidth = 2;
+    ctx.moveTo(0, canvas.height / 2);
+    ctx.lineTo(canvas.width, canvas.height / 2);
+    ctx.stroke();
+    return;
+  }
   
   const bufferLength = analyser.frequencyBinCount;
   const dataArray = new Uint8Array(bufferLength);
