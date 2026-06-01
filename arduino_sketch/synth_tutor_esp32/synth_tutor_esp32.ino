@@ -302,7 +302,15 @@ void loop() {
     digitalWrite(redLedPin,   LOW);
   }
 
-  // 5. Update OLED every 100ms (prevents I2C freeze)
+  // 5. Auto transition WIN -> MENU after 2 seconds (returns OLED to choose-a-song screen)
+  if (currentState == STATE_WIN && (millis() - stateTimer > 2000)) {
+    currentState = STATE_MENU;
+    digitalWrite(ledPin,      LOW);
+    digitalWrite(greenLedPin, LOW);
+    digitalWrite(redLedPin,   LOW);
+  }
+
+  // 6. Update OLED every 100ms (prevents I2C freeze)
   if (oledConnected && millis() - lastOledUpdate > 100) {
     lastOledUpdate = millis();
     drawScreen();
