@@ -893,6 +893,21 @@ function drawVisualizer() {
   
   animationFrameId = requestAnimationFrame(drawVisualizer);
   
+  // Safety check: If using ESP32 hardware, or analyser is not initialized, clear canvas with a sleek idle state and exit
+  if (inputSource === "hardware" || !analyser) {
+    ctx.fillStyle = "rgba(7, 11, 19, 0.25)";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    
+    // Draw a neat idle glowing horizontal pulse line in the center
+    ctx.beginPath();
+    ctx.strokeStyle = "rgba(168, 85, 247, 0.35)";
+    ctx.lineWidth = 2;
+    ctx.moveTo(0, canvas.height / 2);
+    ctx.lineTo(canvas.width, canvas.height / 2);
+    ctx.stroke();
+    return;
+  }
+  
   const bufferLength = analyser.frequencyBinCount;
   const dataArray = new Uint8Array(bufferLength);
   analyser.getByteFrequencyData(dataArray);
